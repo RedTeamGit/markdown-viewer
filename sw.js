@@ -1,6 +1,6 @@
 const scope = self.registration.scope;
 const prefix = `markdown-viewer:${scope}:`;
-const cacheName = `${prefix}v1`;
+const cacheName = `${prefix}v2`;
 const url = path => new URL(path, scope).href;
 const viewer = url('index.html');
 const assets = [viewer, url('manifest.webmanifest'), url('icon-192.png'), url('icon-512.png')];
