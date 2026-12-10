@@ -13,6 +13,12 @@
       manifest.rel = 'manifest';
       manifest.href = './manifest.webmanifest';
       document.head.append(manifest);
+
+      const icon = document.createElement('link');
+      icon.rel = 'icon';
+      icon.type = 'image/png';
+      icon.href = './icon-192.png';
+      document.head.append(icon);
     }
   </script>
   <style>
