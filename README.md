@@ -28,4 +28,14 @@ The viewer supports UTF-8 and BOM-marked UTF-16, with an 8 MiB limit. It renders
 
 Open a file and choose **Edit**. The Markdown source and live preview appear side by side on wide screens. On narrow screens, use **Markdown** and **Preview** to switch views. Select text for **Bold**, **Italic**, **Code**, or **Link**, or use **Format** to apply a heading or list to the current line or selected lines. **Read** returns to the reading view.
 
+**Follow cursor** highlights the rendered block that contains the caret. Scrolling the preview manually pauses following. When you switch to **Preview** on a phone, it opens at the last block you edited. In the reading view, hover or focus a block's edit button, or turn on **Edit block** and tap a paragraph, heading, or code block. **Apply** updates that block and **Cancel** discards the block changes. Use **Save** to write the document to disk.
+
 Choose **Save** next to the filename or press **Ctrl+S**. When the browser grants write access, **Save** writes to the file you opened. If you dropped a file into the viewer or opened it without write access, **Save** opens a save dialog where supported and downloads a copy in other browsers. **Download Markdown** is also available when **Save** writes to disk or opens a save dialog. Downloading a copy leaves the original untouched, so the editor keeps the unsaved indicator until you save or leave the document.
+
+## Use Markdown Viewer on a phone
+
+On iPhone or iPad, use **Open from Files** to choose a local or iCloud Drive document. Use **Share Markdown** to open the system share sheet when the browser supports sharing the Markdown file, or **Save a Copy** to download the edited document. You can install the viewer from Safari with **Share → Add to Home Screen**.
+
+On Android, an installed Chrome PWA can receive a Markdown file from another app's share sheet. Choose **Markdown Viewer** as the destination. The viewer opens the file locally. **Share Markdown** can send a document to other apps when the browser accepts the file.
+
+The hosted app keeps the latest unsaved draft in browser storage on this device. Choose **Resume draft** on the start screen or from the installed Android app's icon menu. A recovered draft opens as a copy so you can export it to a file.

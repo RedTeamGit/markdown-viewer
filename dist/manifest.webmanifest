@@ -14,5 +14,18 @@
   ],
   "file_handlers": [
     { "action": "./index.html", "accept": { "text/markdown": [".md", ".markdown"] } }
+  ],
+  "share_target": {
+    "action": "./share-markdown",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "files": [
+        { "name": "markdown", "accept": [".md", ".markdown", "text/markdown", "text/plain"] }
+      ]
+    }
+  },
+  "shortcuts": [
+    { "name": "Resume draft", "url": "./index.html?resume=1", "icons": [{ "src": "./icon-192.png", "sizes": "192x192" }] }
   ]
 }
