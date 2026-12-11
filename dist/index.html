@@ -115,6 +115,10 @@
   <main>
     <input id="file-input" type="file" accept=".md,.markdown,text/markdown" hidden>
     <p id="notice" class="notice" role="alert" hidden></p>
+    <div id="update-notice" class="notice actions" hidden>
+      <span role="status">An app update is ready.</span>
+      <button id="reload-app" type="button">Reload app</button>
+    </div>
     <section class="landing" id="landing" aria-labelledby="landing-title">
       <span class="mark" aria-hidden="true">MD</span>
       <h1 id="landing-title">Read a Markdown file</h1>
@@ -699,9 +703,42 @@ OTHER DEALINGS IN THE SOFTWARE.
       });
     }
 
+    async function checkForAppUpdates() {
+      const workers = navigator.serviceWorker;
+      let previous = workers.controller;
+      workers.addEventListener('controllerchange', () => {
+        const active = workers.controller;
+        if (previous && active && active !== previous) {
+          document.querySelector('#update-notice').hidden = false;
+        }
+        previous = active;
+      });
+      const reload = document.querySelector('#reload-app');
+      reload.addEventListener('click', () => {
+        if (saving) {
+          report('Wait for the save to finish before reloading the app.');
+          return;
+        }
+        // The editor's beforeunload handler asks before discarding unsaved changes.
+        window.location.reload();
+      });
+
+      const registration = await workers.register('./sw.js', { updateViaCache: 'none' });
+      let lastCheck = 0;
+      function check() {
+        if (document.hidden || !navigator.onLine || Date.now() - lastCheck < 60_000) return;
+        lastCheck = Date.now();
+        registration.update().catch(error => console.warn('App update check failed.', error));
+      }
+      window.addEventListener('focus', check);
+      window.addEventListener('online', check);
+      document.addEventListener('visibilitychange', check);
+      window.setInterval(check, 15 * 60_000);
+    }
+
     if (!portable) {
       document.querySelector('#download').hidden = matchMedia('(display-mode: standalone)').matches;
-      if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(error => console.warn(error));
+      if ('serviceWorker' in navigator) checkForAppUpdates().catch(error => console.warn(error));
       const install = document.querySelector('#install');
       let installPrompt;
       window.addEventListener('beforeinstallprompt', event => {
