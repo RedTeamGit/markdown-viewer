@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#172445">
-  <meta name="description" content="Read local Markdown files in your browser.">
+  <meta name="description" content="Read and edit local Markdown files in your browser.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Markdown Viewer</title>
   <script>
@@ -71,9 +71,34 @@
     nav a { display:block; text-decoration:none; color:var(--quiet); font-size:.9rem; overflow-wrap:anywhere; }
     nav a:hover { text-decoration:underline; color:var(--accent); }
     .notice { margin:0 0 1rem; border:1px solid var(--line); background:var(--paper); border-radius:9px; padding:.7rem 1rem; }
+    .document-bar { margin:0 0 .85rem; }
+    .document-bar .filename { padding:0; margin:0 auto 0 0; border:0; }
+    .save-status { color:var(--quiet); font-size:.89rem; }
+    .workspace.is-editing { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; align-items:start; }
+    .is-editing .reading { display:block; }
+    .is-editing #outline { display:none; }
+    .editor-panel { min-width:0; padding:1rem; background:var(--paper); border:1px solid var(--line); border-radius:16px; }
+    .editor-panel label, .preview-label { display:block; font-weight:700; margin-bottom:.6rem; }
+    .format-toolbar { margin-bottom:.65rem; }
+    .format-toolbar button { padding:.25rem .55rem; }
+    select, dialog input { font:inherit; color:var(--ink); background:var(--paper); border:1px solid var(--line); border-radius:9px; padding:.25rem .55rem; }
+    textarea { display:block; width:100%; min-height:60vh; resize:vertical; padding:.85rem; border:1px solid var(--line); border-radius:9px; background:var(--page); color:var(--ink); font:1rem/1.55 ui-monospace,Consolas,monospace; tab-size:4; }
+    .mobile-views { display:none; margin:0 0 .85rem; }
+    .mobile-views [aria-pressed="true"] { background:var(--soft); border-color:var(--accent); }
+    dialog { width:min(28rem,calc(100% - 2rem)); padding:1.25rem; border:1px solid var(--line); border-radius:12px; background:var(--paper); color:var(--ink); }
+    dialog::backdrop { background:#0008; }
+    dialog h2 { font-size:1.1rem; margin:0 0 .65rem; }
+    dialog input { display:block; width:100%; margin:.25rem 0 .85rem; }
+    dialog .actions { justify-content:flex-end; }
     #drag-overlay { position:fixed; inset:1rem; pointer-events:none; display:grid; place-items:center; background:var(--soft); color:var(--ink); border:2px dashed var(--accent); border-radius:18px; z-index:1; font-size:1.4rem; font-weight:700; }
     @media (max-width:1050px) { .reading { display:block; } nav { display:none; } }
-    @media print { .bar, nav, .filename, .notice { display:none; } main,.paper { padding:0; border:0; } }
+    @media (max-width:850px) {
+      .mobile-views { display:flex; }
+      .workspace.is-editing { display:block; }
+      .is-editing[data-view="source"] .reading, .is-editing[data-view="preview"] .editor-panel { display:none; }
+      .preview-label { display:none; }
+    }
+    @media print { .bar, nav, .document-bar, .mobile-views, .notice, .editor-panel, .preview-label { display:none !important; } .workspace.is-editing, .workspace.is-editing[data-view] .reading { display:block; } main,.paper { padding:0; border:0; } }
   </style>
 </head>
 <body>
@@ -96,14 +121,57 @@
       <p>Drop a .md or .markdown file here. It stays on your device.</p>
       <div class="actions"><button data-open class="primary">Choose file</button><button id="sample">Try a sample</button></div>
     </section>
-    <div class="reading" id="reading" hidden>
-      <div class="paper">
-        <div class="filename" id="filename"></div>
-        <article id="document" tabindex="-1" aria-labelledby="filename"></article>
+    <div class="actions document-bar" id="document-bar" hidden>
+      <div class="filename" id="filename"></div>
+      <span class="save-status" id="save-status" role="status"></span>
+      <button type="button" id="edit" aria-controls="editor-panel">Edit</button>
+      <button type="button" id="save" class="primary" hidden>Save</button>
+      <button type="button" id="save-as" hidden>Save As</button>
+      <button type="button" id="download-markdown" hidden>Download Markdown</button>
+    </div>
+    <div class="actions mobile-views" id="mobile-views" role="group" aria-label="Editor view" hidden>
+      <button type="button" data-view="source" aria-controls="editor-panel" aria-pressed="true">Markdown</button>
+      <button type="button" data-view="preview" aria-controls="reading" aria-pressed="false">Preview</button>
+    </div>
+    <div class="workspace" id="workspace" data-view="source" hidden>
+      <section class="editor-panel" id="editor-panel" hidden>
+        <label for="editor">Markdown</label>
+        <div class="actions format-toolbar" id="format-toolbar" role="group" aria-label="Markdown formatting">
+          <button type="button" data-format="bold" aria-keyshortcuts="Control+b Meta+b"><strong>Bold</strong></button>
+          <button type="button" data-format="italic" aria-keyshortcuts="Control+i Meta+i"><em>Italic</em></button>
+          <button type="button" data-format="code">Code</button>
+          <button type="button" data-format="link" aria-keyshortcuts="Control+k Meta+k">Link</button>
+          <select id="block-format" aria-label="Heading or list format">
+            <option value="">Format</option>
+            <option value="h1">Heading 1</option>
+            <option value="h2">Heading 2</option>
+            <option value="h3">Heading 3</option>
+            <option value="bullet">Bullets</option>
+            <option value="number">Numbered list</option>
+            <option value="check">Checklist</option>
+          </select>
+        </div>
+        <textarea id="editor" spellcheck="false"></textarea>
+      </section>
+      <div class="reading" id="reading">
+        <div class="paper">
+          <div class="preview-label" id="preview-label" hidden>Preview</div>
+          <article id="document" tabindex="-1" aria-labelledby="filename"></article>
+        </div>
+        <nav id="outline" aria-labelledby="outline-title" hidden><h2 id="outline-title">On this page</h2><ol></ol></nav>
       </div>
-      <nav id="outline" aria-labelledby="outline-title" hidden><h2 id="outline-title">On this page</h2><ol></ol></nav>
     </div>
   </main>
+  <dialog id="link-dialog" aria-labelledby="link-title">
+    <h2 id="link-title">Insert link</h2>
+    <form method="dialog">
+      <label>Link URL<input id="link-url" type="text" inputmode="url" required></label>
+      <div class="actions">
+        <button type="submit" value="cancel" formnovalidate>Cancel</button>
+        <button type="submit" value="insert" class="primary">Insert link</button>
+      </div>
+    </form>
+  </dialog>
   <div id="drag-overlay" aria-hidden="true" hidden>Drop to open Markdown</div>
   <script id="markdown-it-library">/*! markdown-it 15.0.3
 Copyright (c) 2014 Vitaly Puzrin, Alex Kocharin.
@@ -171,7 +239,24 @@ OTHER DEALINGS IN THE SOFTWARE.
     const article = document.querySelector('#document');
     const notice = document.querySelector('#notice');
     const overlay = document.querySelector('#drag-overlay');
+    const editor = document.querySelector('#editor');
+    const workspace = document.querySelector('#workspace');
+    const edit = document.querySelector('#edit');
+    const save = document.querySelector('#save');
+    const saveAs = document.querySelector('#save-as');
+    const downloadMarkdown = document.querySelector('#download-markdown');
+    const saveStatus = document.querySelector('#save-status');
+    const mobileViews = document.querySelector('#mobile-views');
+    const fileType = { description: 'Markdown', accept: { 'text/markdown': ['.md', '.markdown'] } };
+    const portable = location.protocol === 'file:';
+    const canUseFilePickers = window.isSecureContext && window.top === window;
+    const canSaveAs = canUseFilePickers && typeof window.showSaveFilePicker === 'function';
     const maxSize = 8 * 1024 * 1024;
+    let current;
+    let editing = false;
+    let saving = false;
+    let previewTimer;
+    let previewSource;
     let requestId = 0;
     let dragDepth = 0;
 
@@ -180,10 +265,9 @@ OTHER DEALINGS IN THE SOFTWARE.
       notice.hidden = !message;
     }
 
-    function showDocument(name, text) {
-      report();
-      document.title = `${name} · Markdown Viewer`;
-      document.querySelector('#filename').textContent = name;
+    function renderPreview(text) {
+      if (text === previewSource) return;
+      previewSource = text;
       article.innerHTML = text.trim() ? parser.render(text) : '<p>This file is empty.</p>';
       for (const table of article.querySelectorAll('table')) {
         const wrapper = document.createElement('div');
@@ -224,8 +308,66 @@ OTHER DEALINGS IN THE SOFTWARE.
         }
       }
       outline.hidden = !list.childElementCount;
+    }
+
+    function isDirty() {
+      return !!current && editor.value !== current.savedSource;
+    }
+
+    function updateSaveControls(message = '') {
+      const dirty = isDirty();
+      const visible = editing || dirty;
+      const hasHandle = !!current?.handle;
+      save.hidden = !visible;
+      save.title = hasHandle ? 'Save changes to this file' : canSaveAs ? 'Choose where to save the Markdown file' : 'Download a Markdown copy';
+      saveAs.hidden = !visible || !hasHandle || !canSaveAs;
+      downloadMarkdown.hidden = !visible || !hasHandle && !canSaveAs;
+      save.disabled = saving || hasHandle && !dirty;
+      saveAs.disabled = saving;
+      downloadMarkdown.disabled = saving;
+      saveStatus.textContent = message || (dirty ? 'Unsaved changes' : '');
+    }
+
+    function setFilename(name) {
+      current.name = name;
+      document.title = `${name} · Markdown Viewer`;
+      document.querySelector('#filename').textContent = name;
+    }
+
+    function setEditorView(view) {
+      workspace.dataset.view = view;
+      for (const button of mobileViews.querySelectorAll('button')) {
+        button.setAttribute('aria-pressed', String(button.dataset.view === view));
+      }
+      if (view === 'preview') renderPreview(editor.value);
+    }
+
+    function setEditing(active) {
+      editing = active;
+      workspace.classList.toggle('is-editing', active);
+      edit.textContent = active ? 'Read' : 'Edit';
+      edit.setAttribute('aria-expanded', String(active));
+      document.querySelector('#editor-panel').hidden = !active;
+      document.querySelector('#preview-label').hidden = !active;
+      mobileViews.hidden = !active;
+      if (!active) renderPreview(editor.value);
+      updateSaveControls();
+    }
+
+    function showDocument(name, source, format = {}) {
+      if (saving || isDirty() && !window.confirm('Discard unsaved changes and open another file?')) return;
+      clearTimeout(previewTimer);
+      report();
+      current = { savedSource: source, encoding: 'utf-8', newline: '\n', ...format };
+      editor.value = source;
+      editor.setSelectionRange(0, 0);
+      editor.scrollTop = 0;
+      setFilename(name);
+      setEditorView('source');
+      setEditing(false);
       document.querySelector('#landing').hidden = true;
-      document.querySelector('#reading').hidden = false;
+      document.querySelector('#document-bar').hidden = false;
+      workspace.hidden = false;
       window.scrollTo(0, 0);
       article.focus({ preventScroll: true });
     }
@@ -233,7 +375,7 @@ OTHER DEALINGS IN THE SOFTWARE.
     async function openFile(source) {
       const id = ++requestId;
       try {
-        const file = await source();
+        const { file, handle } = await source();
         if (!file) return;
         if (!/\.(md|markdown)$/i.test(file.name)) throw new Error('Choose a .md or .markdown file.');
         if (file.size > maxSize) throw new Error('Choose a Markdown file smaller than 8 MiB.');
@@ -241,17 +383,286 @@ OTHER DEALINGS IN THE SOFTWARE.
         let encoding = 'utf-8';
         if (bytes[0] === 0xff && bytes[1] === 0xfe) encoding = 'utf-16le';
         if (bytes[0] === 0xfe && bytes[1] === 0xff) encoding = 'utf-16be';
-        if (id === requestId) showDocument(file.name, new TextDecoder(encoding).decode(bytes));
+        if (id !== requestId) return;
+        const text = new TextDecoder(encoding).decode(bytes);
+        const bom = encoding !== 'utf-8' || bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+        const newline = text.match(/\r\n|\n|\r/)?.[0] || '\n';
+        showDocument(file.name, text.replace(/\r\n?/g, '\n'), { handle, encoding, newline, bom, bytes });
       } catch (error) {
-        if (id === requestId) report(error.message || 'This file could not be opened.');
+        if (id === requestId && error.name !== 'AbortError') report(error.message || 'This file could not be opened.');
       }
     }
 
-    for (const button of document.querySelectorAll('[data-open]')) button.addEventListener('click', () => input.click());
+    async function fromHandle(handle) {
+      return { file: await handle.getFile(), handle: typeof handle.createWritable === 'function' ? handle : undefined };
+    }
+
+    function encodeDocument(source) {
+      if (source === current.savedSource && current.bytes) return current.bytes;
+      const text = source.replaceAll('\n', current.newline);
+      const withBom = current.bom ? '\ufeff' + text : text;
+      if (current.encoding === 'utf-8') return new TextEncoder().encode(withBom);
+      const bytes = new Uint8Array(withBom.length * 2);
+      const view = new DataView(bytes.buffer);
+      for (let i = 0; i < withBom.length; i++) {
+        view.setUint16(i * 2, withBom.charCodeAt(i), current.encoding === 'utf-16le');
+      }
+      return bytes;
+    }
+
+    function exportBytes(source) {
+      const bytes = encodeDocument(source);
+      if (bytes.length > maxSize) throw new Error('Save a Markdown file no larger than 8 MiB.');
+      return bytes;
+    }
+
+    async function saveDocument(pickDestination) {
+      if (saving || !current) return;
+      const source = editor.value;
+      saving = true;
+      updateSaveControls('Saving…');
+      report();
+      let message;
+      try {
+        const bytes = exportBytes(source);
+        const handle = pickDestination ? await window.showSaveFilePicker({ suggestedName: current.name, types: [fileType] }) : current.handle;
+        if (handle.requestPermission && await handle.requestPermission({ mode: 'readwrite' }) !== 'granted') {
+          throw new Error('Write access was denied. Save As or download a copy.');
+        }
+        const sameFile = current.handle && (handle === current.handle || await handle.isSameEntry(current.handle));
+        const writable = await handle.createWritable({ mode: 'exclusive' });
+        try {
+          if (sameFile) {
+            const file = await handle.getFile();
+            const disk = file.size === current.bytes.length ? new Uint8Array(await file.arrayBuffer()) : null;
+            if (!disk || disk.some((byte, index) => byte !== current.bytes[index])) {
+              throw new Error('The file changed on disk. Save to another file or download a copy.');
+            }
+          }
+          await writable.write(bytes);
+          await writable.close();
+        } catch (error) {
+          await writable.abort().catch(() => {});
+          throw error;
+        }
+        Object.assign(current, { handle, bytes, savedSource: source });
+        setFilename(handle.name);
+        if (!isDirty()) message = 'Saved';
+      } catch (error) {
+        if (error.name !== 'AbortError') report(error.message || 'This file could not be saved.');
+      } finally {
+        saving = false;
+        updateSaveControls(message);
+      }
+    }
+
+    function downloadDocument() {
+      try {
+        const bytes = exportBytes(editor.value);
+        const url = URL.createObjectURL(new Blob([bytes], { type: 'text/markdown' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = current.name;
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        report();
+        updateSaveControls(isDirty() ? 'Download requested · Unsaved changes' : 'Download requested');
+      } catch (error) {
+        report(error.message || 'This file could not be downloaded.');
+      }
+    }
+    downloadMarkdown.addEventListener('click', downloadDocument);
+    save.addEventListener('click', () => {
+      if (current.handle || canSaveAs) void saveDocument(!current.handle);
+      else downloadDocument();
+    });
+    saveAs.addEventListener('click', () => void saveDocument(true));
+
+    edit.addEventListener('click', () => {
+      setEditing(!editing);
+      if (editing) {
+        setEditorView('source');
+        editor.focus({ preventScroll: true });
+      }
+    });
+    mobileViews.addEventListener('click', event => {
+      const button = event.target.closest('button');
+      if (button) setEditorView(button.dataset.view);
+    });
+    function editorChanged() {
+      if (!saving) updateSaveControls();
+      clearTimeout(previewTimer);
+      previewTimer = window.setTimeout(() => renderPreview(editor.value), 160);
+    }
+    editor.addEventListener('input', editorChanged);
+
+    window.addEventListener('beforeunload', event => {
+      if (!isDirty() && !saving) return;
+      event.preventDefault();
+      event.returnValue = true;
+    });
+
+    function replaceSelection(start, end, text, selectionStart, selectionEnd = selectionStart) {
+      editor.focus({ preventScroll: true });
+      editor.setSelectionRange(start, end);
+      // Native insertText keeps each formatting action in the editor's undo history.
+      if (!document.execCommand('insertText', false, text)) {
+        editor.setRangeText(text, start, end);
+        editorChanged();
+      }
+      editor.setSelectionRange(start + selectionStart, start + selectionEnd);
+    }
+
+    function formatEmphasis(marker) {
+      const { value, selectionStart: start, selectionEnd: end } = editor;
+      const selected = value.slice(start, end);
+      const left = value.slice(0, start).match(/\*+$/)?.[0].length || 0;
+      const right = value.slice(end).match(/^\*+/)?.[0].length || 0;
+      const hasMarker = count => marker.length === 1 ? count % 2 === 1 : count >= 2;
+      if (hasMarker(left) && hasMarker(right)) {
+        replaceSelection(start - marker.length, end + marker.length, selected, 0, selected.length);
+      } else if (selected.length > 2 * marker.length && hasMarker(selected.match(/^\*+/)?.[0].length || 0)
+          && hasMarker(selected.match(/\*+$/)?.[0].length || 0)) {
+        const unwrapped = selected.slice(marker.length, -marker.length);
+        replaceSelection(start, end, unwrapped, 0, unwrapped.length);
+      } else {
+        const content = selected.trim();
+        const leading = content ? selected.match(/^\s*/)[0] : selected;
+        const trailing = content ? selected.match(/\s*$/)[0] : '';
+        const offset = leading.length + marker.length;
+        replaceSelection(start, end, leading + marker + content + marker + trailing, offset, offset + content.length);
+      }
+    }
+
+    function selectedLines() {
+      const { value, selectionStart, selectionEnd } = editor;
+      const start = selectionStart ? value.lastIndexOf('\n', selectionStart - 1) + 1 : 0;
+      const atNextLine = selectionEnd > selectionStart && value[selectionEnd - 1] === '\n';
+      const newline = value.indexOf('\n', selectionEnd - Number(atNextLine));
+      const end = newline < 0 ? value.length : newline;
+      return { start, end };
+    }
+
+    function backticks(text, minimum) {
+      let length = minimum;
+      for (const [run] of text.matchAll(/`+/g)) length = Math.max(length, run.length + 1);
+      return '`'.repeat(length);
+    }
+
+    function formatCode() {
+      const { value, selectionStart: start, selectionEnd: end } = editor;
+      const selected = value.slice(start, end);
+      if (selected.includes('\n')) {
+        const lines = selectedLines();
+        const text = value.slice(lines.start, lines.end);
+        const fence = backticks(text, 3);
+        replaceSelection(lines.start, lines.end, `${fence}\n${text}\n${fence}`, fence.length + 1, fence.length + 1 + text.length);
+      } else {
+        const tick = backticks(selected, 1);
+        const pad = /^`|`$|^ .* $/.test(selected) ? ' ' : '';
+        const offset = tick.length + pad.length;
+        replaceSelection(start, end, tick + pad + selected + pad + tick, offset, offset + selected.length);
+      }
+    }
+
+    function formatLines(format) {
+      const { start, end } = selectedLines();
+      const text = editor.value.slice(start, end);
+      const heading = /^h[1-3]$/.test(format);
+      let number = 0;
+      const changed = text.split('\n').map(line => {
+        if (!line.trim() && text.includes('\n')) return line;
+        const [, indent, content] = /^([ \t]*)([\s\S]*)$/.exec(line);
+        if (heading) return indent + '#'.repeat(Number(format[1])) + ' ' + content.replace(/^#{1,6}(?:[ \t]+|$)/, '');
+        const marker = format === 'number' ? `${++number}. ` : format === 'check' ? '- [ ] ' : '- ';
+        const item = content.replace(/^(?:[-+*]|\d{1,9}[.)])(?:[ \t]+|$)/, '');
+        const task = /^\[[ xX]\](?:[ \t]+|$)/.exec(item);
+        if (format === 'check' && task) return indent + '- ' + item;
+        return indent + marker + (task ? item.slice(task[0].length) : item);
+      }).join('\n');
+      const caretOnly = editor.selectionStart === editor.selectionEnd;
+      replaceSelection(start, end, changed, caretOnly ? changed.length : 0, changed.length);
+    }
+
+    const linkDialog = document.querySelector('#link-dialog');
+    const linkUrl = document.querySelector('#link-url');
+    let linkSelection;
+
+    function openLinkDialog() {
+      linkSelection = { start: editor.selectionStart, end: editor.selectionEnd };
+      linkUrl.value = '';
+      linkDialog.returnValue = '';
+      linkDialog.showModal();
+      linkUrl.focus();
+    }
+
+    linkDialog.querySelector('form').addEventListener('submit', event => {
+      event.preventDefault();
+      linkDialog.close(event.submitter?.value || 'insert');
+    });
+    linkDialog.addEventListener('close', () => {
+      const { start, end } = linkSelection;
+      if (linkDialog.returnValue !== 'insert' || !linkUrl.value.trim()) {
+        editor.focus({ preventScroll: true });
+        editor.setSelectionRange(start, end);
+        return;
+      }
+      const label = (editor.value.slice(start, end) || 'link text').replace(/[\\\[\]]/g, '\\$&');
+      const url = linkUrl.value.trim().replace(/[\s<>\\()]/g, char => {
+        if (char === '(') return '%28';
+        if (char === ')') return '%29';
+        return encodeURIComponent(char);
+      });
+      replaceSelection(start, end, `[${label}](${url})`, 1, label.length + 1);
+    });
+
+    const formats = { bold: () => formatEmphasis('**'), italic: () => formatEmphasis('*'), code: formatCode, link: openLinkDialog };
+    const formatToolbar = document.querySelector('#format-toolbar');
+    formatToolbar.addEventListener('mousedown', event => {
+      if (event.target.closest('button')) event.preventDefault();
+    });
+    formatToolbar.addEventListener('click', event => {
+      const button = event.target.closest('[data-format]');
+      if (button) formats[button.dataset.format]();
+    });
+    document.querySelector('#block-format').addEventListener('change', event => {
+      const format = event.target.value;
+      event.target.value = '';
+      if (format) formatLines(format);
+    });
+
+    editor.addEventListener('keydown', event => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.isComposing) return;
+      const format = { b: 'bold', i: 'italic', k: 'link' }[event.key.toLowerCase()];
+      if (!format) return;
+      event.preventDefault();
+      formats[format]();
+    });
+    window.addEventListener('keydown', event => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 's'
+          || !current || !editing && !isDirty() || linkDialog.open) return;
+      event.preventDefault();
+      const button = event.shiftKey && !saveAs.hidden ? saveAs : save;
+      button.click();
+    });
+
+    for (const button of document.querySelectorAll('[data-open]')) {
+      button.addEventListener('click', () => {
+        if (saving) return;
+        if (!canUseFilePickers || typeof window.showOpenFilePicker !== 'function') {
+          input.click();
+          return;
+        }
+        void openFile(async () => {
+          const [handle] = await window.showOpenFilePicker({ types: [fileType] });
+          return fromHandle(handle);
+        });
+      });
+    }
     input.addEventListener('change', () => {
       const file = input.files[0];
       input.value = '';
-      if (file) void openFile(() => file);
+      if (file) void openFile(() => ({ file }));
     });
     document.querySelector('#sample').addEventListener('click', () => {
       requestId++;
@@ -279,16 +690,16 @@ OTHER DEALINGS IN THE SOFTWARE.
       dragDepth = 0;
       overlay.hidden = true;
       const file = event.dataTransfer.files[0];
-      if (file) void openFile(() => file);
+      if (file && !saving) void openFile(() => ({ file }));
     });
 
-    if ('launchQueue' in window && location.protocol !== 'file:') {
+    if ('launchQueue' in window && !portable) {
       launchQueue.setConsumer(({ files }) => {
-        if (files.length) void openFile(() => files[0].getFile());
+        if (files.length && !saving) void openFile(() => fromHandle(files[0]));
       });
     }
 
-    if (location.protocol !== 'file:') {
+    if (!portable) {
       document.querySelector('#download').hidden = matchMedia('(display-mode: standalone)').matches;
       if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(error => console.warn(error));
       const install = document.querySelector('#install');
