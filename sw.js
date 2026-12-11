@@ -1,12 +1,16 @@
 const scope = self.registration.scope;
 const prefix = `markdown-viewer:${scope}:`;
-const cacheName = `${prefix}v4`;
+const cacheName = `${prefix}v5`;
 const url = path => new URL(path, scope).href;
 const viewer = url('index.html');
 const assets = [viewer, url('manifest.webmanifest'), url('icon-192.png'), url('icon-512.png')];
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(assets)));
+  event.waitUntil((async () => {
+    const cache = await caches.open(cacheName);
+    await cache.addAll(assets.map(asset => new Request(asset, { cache: 'reload' })));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', event => {
@@ -20,11 +24,13 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const { request } = event;
   if (request.method !== 'GET') return;
-  if (request.mode === 'navigate' && [scope, viewer].includes(request.url)) {
+  const page = new URL(request.url);
+  page.search = '';
+  if (request.mode === 'navigate' && [scope, viewer].includes(page.href)) {
     event.respondWith((async () => {
       const cache = await caches.open(cacheName);
       try {
-        const response = await fetch(request);
+        const response = await fetch(request, { cache: 'no-cache' });
         if (response.ok && !response.redirected) await cache.put(viewer, response.clone());
         return response;
       } catch {
